@@ -63,10 +63,7 @@ const BASE = `http://127.0.0.1:${server.address().port}/mud/`;
 let failed = 0;
 const check = (name, ok, info) => {
   console.log((ok ? 'ok   ' : 'FAIL ') + name + (info !== undefined ? '  ' + (typeof info === 'string' ? info : JSON.stringify(info)) : ''));
-  if (!ok) {
-    failed++;
-    process.exit(1);
-  }  
+  if (!ok) failed++;
 };
 const browser = await chromium.launch({ executablePath: chrome, headless: true });
 const phone = () => browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'zh-CN' });
@@ -207,8 +204,11 @@ async function zjmudExtras(page, ctx) {
   // wiki map mode: unvisited rooms are drawn and clickable
   await page.evaluate(() => document.querySelectorAll('#exits td')[4].click()); await page.waitForTimeout(400);
   await page.evaluate(() => document.querySelector('[data-mm=wiki]')?.click()); await page.waitForTimeout(400);
-  const cells = await page.evaluate(() => [...document.querySelectorAll('[data-mm=cell]')].map((b) => [b.title, b.style.borderStyle]));
-  check('zjmud: wiki map shows unvisited rooms', cells.filter((c) => c[1] === 'dashed').length > 50, cells.length);
+  const cells = await page.evaluate(() => {
+    const rooms = [...document.querySelectorAll('[data-mm=cell]')];
+    return { total: rooms.length, unvisited: rooms.filter((room) => getComputedStyle(room).borderTopStyle === 'dashed').length };
+  });
+  check('zjmud: wiki map shows unvisited rooms', cells.unvisited > 50, cells);
   const hit = await page.evaluate(() => { const b = [...document.querySelectorAll('[data-mm=cell]')].find((x) => x.title === '中央广场'); if (b) b.click(); return !!b; });
   check('zjmud: wiki map click walks to 中央广场', hit && await waitRoom(page, '中央广场', 10000), await room(page));
   await page.evaluate(() => document.querySelector('[data-mm=wiki]')?.click());
