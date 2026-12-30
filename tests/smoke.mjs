@@ -63,7 +63,10 @@ const BASE = `http://127.0.0.1:${server.address().port}/mud/`;
 let failed = 0;
 const check = (name, ok, info) => {
   console.log((ok ? 'ok   ' : 'FAIL ') + name + (info !== undefined ? '  ' + (typeof info === 'string' ? info : JSON.stringify(info)) : ''));
-  if (!ok) failed++;
+  if (!ok) {
+    failed++;
+    process.exit(1);
+  }  
 };
 const browser = await chromium.launch({ executablePath: chrome, headless: true });
 const phone = () => browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'zh-CN' });
