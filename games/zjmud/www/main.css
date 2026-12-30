@@ -20,6 +20,12 @@ div#chat {
 	border-bottom:1px solid rgba(150,150,150,0.5);
 }
 
+div#chat.chat-compact {
+	height: auto;
+	min-height: 32px;
+	max-height: 72px;
+}
+
 div#long {
 	width:99%;
 	padding-top:2px;
@@ -242,7 +248,7 @@ input.hpbt {
 div.hpbt {
 	border: 0px solid #888; 
 	opacity: 0.7;
-	background-color: #666; 
+	background-color: var(--zjmud-hp-fill, #666);
 } 
 
 input.newbt:active{
@@ -305,4 +311,132 @@ span.map {
 span.chat {
 	white-space:nowrap;
 	font-size: 12px; 
+}
+
+div#mycmds.mycmds-logged-in {
+	background-color: #333;
+}
+
+:root[data-zjmud-light] {
+	color-scheme: light;
+	--zjmud-paper: #fdf6e3;
+	--zjmud-panel: #eee8d5;
+	--zjmud-pressed: #e3d8ba;
+	--zjmud-ink: #002b36;
+	--zjmud-link: #145677;
+	--zjmud-control-text: var(--zjmud-ink);
+	--zjmud-field: #f8efd9;
+	--zjmud-border: #a79b7d;
+	--zjmud-hp-empty: #e4dac0;
+	--zjmud-hp-track: #c9bb98;
+	--zjmud-enemy-track: #a49c8e;
+	--zjmud-enemy-fill: #911919;
+	background-color: var(--zjmud-paper);
+}
+
+[data-zjmud-light] body {
+	color: var(--zjmud-ink);
+	background-color: var(--zjmud-paper);
+}
+
+[data-zjmud-light] .zjmud-ansi {
+	--zjmud-ansi-fg: var(--zjmud-ansi-light);
+}
+
+[data-zjmud-light] div#mycmds,
+[data-zjmud-light] .ui-dialog.ui-widget-content {
+	color: var(--zjmud-ink);
+	background: var(--zjmud-paper);
+	border-color: var(--zjmud-border);
+}
+
+[data-zjmud-light] .ui-dialog > .ui-widget-content {
+	color: inherit;
+	background: transparent;
+	border-color: var(--zjmud-border);
+}
+
+[data-zjmud-light] .ui-dialog .ui-widget-header,
+[data-zjmud-light] .ui-dialog .ui-dialog-titlebar-close,
+[data-zjmud-light] .ui-dialog .ui-dialog-buttonpane .ui-button,
+[data-zjmud-light] input.menubt,
+[data-zjmud-light] input.newbt,
+[data-zjmud-light] button,
+[data-zjmud-light] #mudwasm-bar button {
+	color: var(--zjmud-ink);
+	background: var(--zjmud-panel);
+	border-color: var(--zjmud-border);
+}
+
+[data-zjmud-light] .ui-dialog-content button {
+	background-color: #f8f5ed;
+}
+
+[data-zjmud-light] .ui-dialog-titlebar-close .ui-icon {
+	filter: brightness(.25);
+}
+
+[data-zjmud-light] input:not(.hpbt, .menubt, .newbt),
+[data-zjmud-light] textarea {
+	color: var(--zjmud-ink);
+	background-color: var(--zjmud-field);
+	border-color: var(--zjmud-border);
+}
+
+[data-zjmud-light] input#loginok {
+	color: #fff;
+	background-color: #235569;
+}
+
+[data-zjmud-light] input:not(.hpbt, #loginok):active,
+[data-zjmud-light] button:active {
+	background-color: var(--zjmud-pressed);
+	color: var(--zjmud-ink);
+}
+
+[data-zjmud-light] a,
+[data-zjmud-light] input.ucmds {
+	color: var(--zjmud-link);
+}
+
+[data-zjmud-light] [data-mm=panel] {
+	--zjmud-minimap-muted: #5e594c;
+	--zjmud-minimap-line: #827557;
+	--zjmud-minimap-line-dim: #b1a486;
+	--zjmud-minimap-warning: #6b4712;
+	--zjmud-minimap-current: #235569;
+	--zjmud-minimap-near: #e4eddf;
+	--zjmud-minimap-near-border: #557254;
+	--zjmud-minimap-target: #edd3a4;
+	--zjmud-minimap-target-border: #8b6230;
+}
+
+[data-zjmud-light] div#hps {
+	background-color: var(--zjmud-hp-empty);
+}
+
+[data-zjmud-light] div.hpbt {
+	background-color: color-mix(in srgb, var(--zjmud-hp-fill, #666) 44%, #fffdf4);
+	box-shadow: inset -1px 0 color-mix(in srgb, var(--zjmud-hp-fill, #666) 72%, #002b36);
+	opacity: 1;
+}
+
+[data-zjmud-light] div.hpbt-full {
+	box-shadow: none;
+}
+
+[data-zjmud-light] input.hpbt {
+	color: #171a17;
+}
+
+[data-zjmud-light] #mudwasm-panel {
+	background-color: var(--zjmud-panel) !important;
+}
+
+[data-zjmud-light] #mudwasm-wiz {
+	color: var(--zjmud-ink) !important;
+}
+
+[data-zjmud-light] #mudwasm-panel a {
+	color: var(--zjmud-link) !important;
 }

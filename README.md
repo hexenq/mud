@@ -38,6 +38,13 @@ node web/build.mjs --driver web/driver --out site   # 需要 Node 18+
 python3 -m http.server -d site 8000                 # 打开 http://localhost:8000/
 ```
 
+日常只改网页客户端时，可以运行 `node web/build.mjs --skip-pack --skip-wiki`，复用输出目录里已有的游戏包、百科数据和百科地图。
+
+- `--skip-pack` 复用目标目录中已选游戏的 `mudlib.bin.gz`。缺少游戏包时，先去掉 `--skip-pack` 构建一次，使用相同的 `--out` 和 `--only` 选项。
+- `--skip-wiki` 跳过百科数据生成。输出目录没有某个游戏的百科数据时，会省略该游戏的百科入口。
+
+改了游戏的 `mudlib` 后，去掉 `--skip-pack` 重新打包。需要同时更新百科数据时，运行 `node web/build.mjs`。
+
 推送到 `main` 后，`.github/workflows/pages.yml` 会自动构建并发布到 GitHub Pages。`web/` 下是单机版的代码：`pack.mjs` 把 mudlib 打成一个 gzip 包，`mudwasm.js` 负责加载驱动、解包到内存文件系统、同步 IndexedDB，并提供一个 WebSocket 形状的接口给原来的网页客户端，`build.mjs` 生成整个站点。
 
 ## 服务器部署

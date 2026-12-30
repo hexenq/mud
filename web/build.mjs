@@ -4,7 +4,7 @@
 //   site/mudwasm.js            in-browser runtime (web/mudwasm.js)
 //   site/<game>/               the game's web client, patched to use MudWasm.Socket
 //   site/<game>/mudlib.bin.gz  packed mudlib
-// usage: node web/build.mjs [--driver DIR] [--out DIR]
+// usage: node web/build.mjs [--driver DIR] [--out DIR] [--only a,b] [--skip-wiki] [--skip-pack]
 //   DIR defaults: driver = $FLUFFOS_WASM or web/driver ; out = site
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import crypto from 'node:crypto'; import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const driverDir = path.resolve(arg('--driver', process.env.FLUFFOS_WASM || path.join(root, 'web/driver')));
 const out = path.resolve(arg('--out', path.join(root, 'site')));
+const skipWiki = process.argv.includes('--skip-wiki');
+const skipPack = process.argv.includes('--skip-pack');
 
 export const GAMES = [
   { id: 'es2', config: 'config.es2', title: '东方故事 II', desc: 'ES2 经典武侠，众多武侠 MUD 的母本' },
@@ -73,7 +75,61 @@ for (const f of ['fluffos.js', 'fluffos.wasm']) {
   }
 }
 
+const mudlibPack = 'mudlib.bin.gz';
+const cachedPacks = new Map();
+if (skipPack) {
+  const missing = [];
+  for (const { id } of GAMES) {
+    const file = path.join(out, id, mudlibPack);
+    const stat = fs.statSync(file, { throwIfNoEntry: false });
+    if (!stat?.isFile() || stat.size === 0) {
+      missing.push(id);
+      continue;
+    }
+    cachedPacks.set(id, fs.readFileSync(file));
+  }
+  if (missing.length) {
+    console.error(`--skip-pack: missing or empty game packages in ${out}: ${missing.join(', ')}. Build once without --skip-pack for the same games and output directory.`);
+    process.exit(1);
+  }
+}
+
+const wikiDir = path.join(out, 'wiki');
+const wikiCache = new Map();
+const wikiGames = GAMES.filter((g) => g.wiki);
+if (skipWiki && fs.existsSync(wikiDir)) {
+  const files = fs.readdirSync(wikiDir, { withFileTypes: true }).filter((f) => f.isFile()).map((f) => f.name);
+  const packs = ['json', 'index.json', 'catalog.json', 'skills.json', 'npcs.json', 'items.json', 'rooms.json', 'meta.json', 'help-text.json', 'atlas.json'];
+  for (const g of wikiGames) {
+    if (!packs.every((pack) => files.includes(g.id + '.' + pack))) continue;
+    const gameFiles = new Map(files.filter((f) => f.startsWith(g.id + '.') && f.endsWith('.json'))
+      .map((f) => [f, fs.readFileSync(path.join(wikiDir, f))]));
+    const index = gameFiles.get(g.id + '.index.json');
+    let counts;
+    try { counts = JSON.parse(index.toString('utf8')).counts; } catch {}
+    if (counts && ['rooms', 'npcs', 'items', 'skills'].every((key) => Number.isInteger(counts[key]))) {
+      wikiCache.set(g.id, { counts, files: gameFiles });
+    }
+  }
+}
+const availableWikis = skipWiki ? wikiGames.filter((g) => wikiCache.has(g.id)) : wikiGames;
+if (skipWiki) {
+  const missing = wikiGames.filter((g) => !wikiCache.has(g.id));
+  if (missing.length) console.log('wiki: no cached data for ' + missing.map((g) => g.id).join(', ') + '; skipping generation');
+}
+
 fs.rmSync(out, { recursive: true, force: true });
+for (const [id, pack] of cachedPacks) {
+  const dir = path.join(out, id);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, mudlibPack), pack);
+}
+if (wikiCache.size) {
+  fs.mkdirSync(wikiDir, { recursive: true });
+  for (const cached of wikiCache.values()) {
+    for (const [name, content] of cached.files) fs.writeFileSync(path.join(wikiDir, name), content);
+  }
+}
 fs.mkdirSync(path.join(out, 'driver'), { recursive: true });
 for (const f of ['fluffos.js', 'fluffos.wasm']) fs.copyFileSync(path.join(driverDir, f), path.join(out, 'driver', f));
 fs.copyFileSync(path.join(root, 'web/mudwasm.js'), path.join(out, 'mudwasm.js'));
@@ -166,7 +222,7 @@ function patchZjmud(dir, g) {
   html = html.replace('<script src="main.js" ></script>', '<script src="main.js" ></script>\n  <script src="../minimap.js"></script>');
   html = addPwaHead(html, g);
   // 百科：工具栏上和「存档」并排的按钮（游戏里打开浮层；浮层不可用时去百科页面）
-  html = html.replace('<!--WIKIBTN-->', g.wiki
+  html = html.replace('<!--WIKIBTN-->', availableWikis.includes(g)
     ? '<button onclick="if(!(window.MudMiniMap&&MudMiniMap.wiki&&MudMiniMap.wiki(\'\')))location.href=\'../wiki/?g=' + g.id + '\'" title="查武功、师父、物品、地点">百科</button>' : '');
   fs.writeFileSync(fi, html);
 }
@@ -181,17 +237,26 @@ for (const g of GAMES) {
     const fi = path.join(dst, 'index.html');
     fs.writeFileSync(fi, patchTerminalClient(fs.readFileSync(fi, 'utf8'), g));
   }
-  execFileSync(process.execPath, [path.join(root, 'web/pack.mjs'), gameDir(g, 'mudlib'), path.join(dst, 'mudlib.bin.gz')], { stdio: 'inherit' });
+  if (skipPack) {
+    console.log(`${g.id}: reused ${mudlibPack}`);
+  } else {
+    execFileSync(process.execPath, [path.join(root, 'web/pack.mjs'), gameDir(g, 'mudlib'), path.join(dst, mudlibPack)], { stdio: 'inherit' });
+  }
 }
 
 // ---------- offline wiki: data read out of the running mudlib (web/wiki/gen.mjs) ----------
-{
-  const wdir = path.join(out, 'wiki');
+if (availableWikis.length) {
+  const wdir = wikiDir;
   fs.mkdirSync(wdir, { recursive: true });
   for (const f of ['wiki.js', 'wiki.css', 'og.png']) fs.copyFileSync(path.join(root, 'web/wiki', f), path.join(wdir, f));
-  const list = [];
+  const list = availableWikis.map(({ id, title }) => ({ id, title }));
   const wikiMeta = {};
-  for (const g of GAMES.filter((x) => x.wiki)) {
+  for (const g of availableWikis) {
+    if (skipWiki) {
+      wikiMeta[g.id] = wikiCache.get(g.id).counts;
+      console.log('wiki ' + g.id + ': reused cached data');
+      continue;
+    }
     const t0 = Date.now();
     const data = await genWiki({ driverDir, mudlibDir: gameDir(g, 'mudlib'), config: g.config, title: g.title });
     // 与上一版数据对比（本地有上次的包就用它，否则用仓库里的快照）
@@ -299,7 +364,6 @@ for (const g of GAMES) {
     if (data.helpIdx) fs.writeFileSync(path.join(wdir, g.id + '.help.json'), JSON.stringify(data.helpIdx));
     // 全景图的布局离线算好，页面只当图片画（几 KB，手机上也不卡）
     fs.writeFileSync(path.join(wdir, g.id + '.atlas.json'), JSON.stringify({ ...buildAtlas(data), fam: buildFamPins(data) }));
-    list.push({ id: g.id, title: g.title });
     console.log(`wiki ${g.id}: ${Object.keys(data.skills).length} skills, ${Object.keys(data.npcs).length} npcs, ${Object.keys(data.items).length} items, ${Object.keys(data.rooms).length} rooms (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
   }
   let html = fs.readFileSync(path.join(root, 'web/wiki/index.html'), 'utf8')
@@ -315,7 +379,7 @@ for (const g of GAMES) {
 }
 
 const cards = GAMES.map((g) => `    <a class="card" href="${g.id}/"><h2>${g.title}</h2><p>${g.desc}</p></a>`).join('\n');
-const wikiLinks = GAMES.filter((g) => g.wiki).map((g) => `<a href="wiki/?g=${g.id}">${g.title}</a>`).join('、');
+const wikiLinks = availableWikis.map((g) => `<a href="wiki/?g=${g.id}">${g.title}</a>`).join('、');
 fs.writeFileSync(path.join(out, 'index.html'), `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -343,7 +407,7 @@ ${pwaHead('index', '中文MUD', '')}<title>中文 MUD 单机版</title>
   <div class="grid">
 ${cards}
   </div>
-  <div class="wiki">离线百科：${wikiLinks}。查武功、师父、物品、地点和走法，不用进游戏，没网也能看。</div>
+  ${wikiLinks ? `<div class="wiki">离线百科：${wikiLinks}。查武功、师父、物品、地点和走法，不用进游戏，没网也能看。</div>` : ''}
   <footer>
     单机模式下只有你一个玩家，聊天频道没有其他人。清除浏览器数据会删除存档，请定期导出。<br>
     手机上可以「添加到主屏幕」：之后像 App 一样全屏打开，玩过的游戏没网也能玩；在 iPhone 上这样还能避免 Safari 长时间不访问后自动清掉存档。<br>

@@ -989,10 +989,11 @@ export function tradeTable(mudlibDir) {
     if (p.indexOf(path.sep + 'npc' + path.sep) < 0) continue;
     const t = rd(p);
     if (!/inherit\s+F_BANKER/.test(t)) continue;
+    const rel = '/' + path.relative(mudlibDir, p).split(path.sep).join('/');
     bank.npcs.push({
-      id: '/' + path.relative(mudlibDir, p).replace(/\.c$/, ''),
+      id: rel.replace(/\.c$/, ''),
       name: nameOf(t),
-      city: cityOf('/' + path.relative(mudlibDir, p)),
+      city: cityOf(rel),
       dealer: /set\("dealer",\s*"bank"\)/.test(t),
       // 有钱庄接口不等于能存取：命令是各 NPC 自己在 init 里 add_action 的
       cmds: [...t.matchAll(/add_action\("do_\w+",\s*"([a-z]+)"\)/g)].map((m) => m[1]),

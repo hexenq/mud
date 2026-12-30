@@ -10,9 +10,10 @@ import { recruitInfo, apprenticeAccepts, learnSkills, learnFamily } from './recr
 import { refIndex, itemOrigin, literalCreationTargets, npcOrigin, carryTargets, skillStats, pfmStats, skillOrigin, toughTable, helpIndex, itemStems, rankTable, arenaTable, meridianTable, orgTable, tradeTable, gemTable, cmdTable, forgeTable, mountTable, penaltyTable, autoTable, topsTable, saleTable, swearTable, marryTable, titleTable, levelTable, dailyTable, suitTable, fightTable, trainTable, healTable, schoolTable, attrTable, mallTable, fubenTable, pkTable, shimenTable, casinoTable, escortTable, rebornTable, vipTable, inventTable, leagueTable, deepTable, fameTable, newsTable, chatTable, settingsTable, expTable, natureTable, giftTable, stealTable, breakupTable, deriveTable, begTable, poisonTable, combineTable } from './extra.mjs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const HERE = path.dirname(new URL(import.meta.url).pathname);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MOUNT = '/mudlib';
 
 function walk(d, out = []) {
@@ -32,7 +33,7 @@ async function dump({ driverDir, mudlibDir, config }) {
     preRun: [(m) => {
       m.FS.mkdir(MOUNT);
       for (const [p, dir] of walk(mudlibDir)) {
-        const v = MOUNT + '/' + path.relative(mudlibDir, p);
+        const v = MOUNT + '/' + path.relative(mudlibDir, p).split(path.sep).join('/');
         if (dir) m.FS.mkdir(v); else m.FS.writeFile(v, fs.readFileSync(p));
       }
       m.FS.writeFile(MOUNT + '/adm/daemons/wikid.c', wikid);
@@ -304,7 +305,7 @@ function transferEdges(mudlibDir, rooms) {
   const out = {};
   for (const [abs, isDir] of walk(mudlibDir)) {
     if (isDir || !abs.endsWith('.c')) continue;
-    const rel = path.relative(mudlibDir, abs);
+    const rel = path.relative(mudlibDir, abs).split(path.sep).join('/');
     if (SKIP.test('/' + rel)) continue;
     let src;
     try { src = fs.readFileSync(abs, 'utf8'); } catch { continue; }
@@ -429,7 +430,7 @@ function arrangedEdges(mudlibDir, rooms) {
       if (isDir || !abs.endsWith('.c')) continue;
       let src;
       try { src = fs.readFileSync(abs, 'utf8'); } catch { continue; }
-      const f = '/' + path.relative(mudlibDir, abs).replace(/\.c$/, '');
+      const f = '/' + path.relative(mudlibDir, abs).split(path.sep).join('/').replace(/\.c$/, '');
       for (const m of src.matchAll(/#define\s+\w*_?ROOM\s+"(\/d\/[^"]+)"/g)) {
         const p2 = norm(m[1]).replace(/\/+$/, '');
         for (const r of Object.keys(rooms)) if (r === p2 || r.startsWith(p2)) add(r, f, 'daemon');
@@ -1800,7 +1801,7 @@ export async function genWiki({ driverDir, mudlibDir, config = 'config.zj', titl
     const want = new Set(Object.keys(skills));
     for (const [full] of walk(mudlibDir)) {
       if (!full.endsWith('.c')) continue;
-      const rel = '/' + path.relative(mudlibDir, full).replace(/\.c$/, '');
+      const rel = '/' + path.relative(mudlibDir, full).split(path.sep).join('/').replace(/\.c$/, '');
       if (rel.startsWith('/kungfu/class/') || rel.startsWith('/clone/user/') || rel.startsWith('/adm/single/')) continue;
       let src;
       try { src = fs.readFileSync(full, 'utf8'); } catch (e) { continue; }

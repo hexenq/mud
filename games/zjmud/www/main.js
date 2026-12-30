@@ -1,7 +1,7 @@
 
 var sock = io.connect();
 var loginok = false;
-var textcol = '#ddd'; pd_on = 'chat';
+var textcol = 'var(--zjmud-control-text, #ddd)'; pd_on = 'chat';
 var dirnw='　',dirn='　',dirne='　',dirw='　',dire='　',dirsw='　',dirso='　',dirse='　',tit = '指文游', titled = tit + '－' + '本地单机';
 var scrw = $(window).width(), scrh = $(window).height();
 // 手机浏览器里视口大小会变：横竖屏切换、地址栏收起、软键盘弹出。
@@ -15,7 +15,13 @@ function refreshViewport() {
 }
 var dialog_title = "",strsss = "";
 var ansi_flag = false;
-var chatob = $('div#chat');
+var lightTheme = 'solarized-light';
+var theme = 'dark';
+try {
+	if (zjStore.getItem('theme') === lightTheme) theme = lightTheme;
+} catch (e) {}
+applyTheme();
+var chatob = $('div#chat').addClass('chat-compact');
 var longob = $('div#long');
 var leftob = $('div#mleft');
 var rightob = $('div#mright');
@@ -32,7 +38,6 @@ var hereob = $('div#here');
 var tmenuob = $('div#tmenu');
 var Wp1 = '#$dm@%!*33'; //客户端key验证码
 var user_key = 'Abcd1234Zwy';
-var chat_height = 0;
 var lastLayoutSig = '';
 
 //防止查看源码(禁止鼠标左右功能键)
@@ -67,10 +72,77 @@ function htmlDecode ( str ) {
 function ansistr(str)
 {
 	if(ansi_flag)
-		str = ansi_up.ansi_to_html(str);
+		str = themeAnsi(ansi_up.ansi_to_html(str));
 	else
 		str = ansi_up.ansi_to_text(str);
 	return str;
+}
+
+function colorLuminance(rgb) {
+	return rgb.map(function (channel) {
+		var value = channel / 255;
+		return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+	}).reduce(function (sum, value, index) {
+		return sum + value * [0.2126, 0.7152, 0.0722][index];
+	}, 0);
+}
+
+// 浅色主题最深的文字底色是按钮按下时的底色 #e3d8ba。
+var lightSurfaceLuminance = colorLuminance([227, 216, 186]);
+// 左侧是游戏发来的 RGB，右侧是浅色主题实际使用的 #RRGGBB。
+var lightAnsiPalette = {
+	'187,0,0': '#aa1e41', // RED 普通红
+	'255,85,85': '#b8475e', // HIR 亮红
+	'0,187,0': '#008238', // GRN 普通绿
+	'0,255,0': '#00a023', // HIG 亮绿（新手指南、气血提示）
+	'187,187,0': '#8f7605', // YEL 普通黄
+	'255,255,85': '#b98f04', // HIY 亮黄（综合属性标签）
+	'85,85,255': '#3e83eb', // HIB 亮蓝
+	'187,0,187': '#741481', // MAG 普通品红
+	'255,85,255': '#94138a', // HIM 亮品红
+	'0,187,187': '#2b81be', // CYN 普通青色（午夜提示）
+	'85,255,255': '#4198a5' // HIC 亮青色
+};
+function readableAnsiColor(foreground, background) {
+	var rgb = foreground ? foreground.split(',').map(Number) : [0, 43, 54];
+	var bg = background ? colorLuminance(background.split(',').map(Number)) : lightSurfaceLuminance;
+	if (bg >= lightSurfaceLuminance) {
+		var paletteColor = lightAnsiPalette[rgb.join(',')];
+		if (paletteColor) return paletteColor;
+
+		var greenBlueGap = rgb[1] - rgb[2];
+		var warm = rgb[0] >= rgb[1] && greenBlueGap >= 12 && greenBlueGap * 4 >= rgb[0] - rgb[2];
+		if (warm) {
+			// 减少褐色和棕色里的灰分，同时保留色相。
+			var neutral = rgb[2] / 3;
+			var scale = rgb[0] / (rgb[0] - neutral);
+			rgb = rgb.map(function (channel) {
+				return Math.round((channel - neutral) * scale);
+			});
+		}
+	}
+	var target = bg >= Math.sqrt(0.05 * 1.05) - 0.05 ? 0 : 255;
+	for (var step = 0; step <= 12; step++) {
+		var adjusted = rgb.map(function (value) {
+			return Math.round(value + (target - value) * step / 12);
+		});
+		var fg = colorLuminance(adjusted);
+		if ((Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05) >= 4.5)
+			return 'rgb(' + adjusted.join(',') + ')';
+	}
+	return 'rgb(' + [target, target, target].join(',') + ')';
+}
+
+function themeAnsi(html) {
+	// 同时保存两套前景色，让已经显示的地图、房间和消息也能随主题切换。
+	return html.replace(/<span style="(color:rgb\([\d, ]+\)(?:;background-color:rgb\([\d, ]+\))?|background-color:rgb\([\d, ]+\))">/g, function (tag, style) {
+		var fg = /(?:^|;)color:rgb\(([\d, ]+)\)/.exec(style);
+		var bg = /background-color:rgb\(([\d, ]+)\)/.exec(style);
+		var original = fg ? 'rgb(' + fg[1] + ')' : 'inherit';
+		return '<span class="zjmud-ansi" style="color:var(--zjmud-ansi-fg,' + original + ');'
+			+ '--zjmud-ansi-light:' + readableAnsiColor(fg && fg[1], bg && bg[1])
+			+ (bg ? ';' + bg[0] : '') + '">';
+	});
 }
 
 function setCookie(name,value)
@@ -303,6 +375,13 @@ function writeToACT(str) {
 	}
 };
 
+function hpBarPercent(value, maximum) {
+	var max = Number(maximum);
+	var ratio = Number(value) / max;
+	if (!(max > 0) || !Number.isFinite(ratio)) return 0;
+	return Math.max(0, Math.min(100, ratio * 100));
+}
+
 function writeToHP(str) {
 	var r = 5,w = 5,h = 25,s = 33;
 	hpsob.html('');
@@ -338,39 +417,20 @@ function writeToHP(str) {
 			{
 				if(dirs[2].length==9)
 					dirs[2]='#'+dirs[2].substr(3);
-				sss = dirs[1].split("/");
-				if(sss.length==3)
-				{
-					var wwii = sss[0]*99/sss[1];
-					if(wwii>100) wwii = 100;
-					var wwi = sss[1]*99/sss[2];
-					if(wwi>100) wwi = 100;
-					ssss += '<td width="'+wi+'%" style="background-color:#444;height:'+hi+'px">'+
-								'<div style="width:'+wwi+'%;background-color:#999;height:100%">'+
-									'<div class="hpbt" style="background-color:'+dirs[2]+';width:'+wwii+'%;height:100%">'+
-										'<input class="hpbt" style="width:'+($(window).width()/w-3)+'px;height:100%" type="button" value="' + dirs[0]+ '">'+
-									'</div>'+
-								'</div>'+
-							'</td>';
+				var values = dirs[1].split("/");
+				var hasEffectiveMax = values.length === 3;
+				var fill = values.length === 2 || hasEffectiveMax ? hpBarPercent(values[0], values[1]) : 100;
+				var effective = hasEffectiveMax ? hpBarPercent(values[1], values[2]) : 100;
+				var fullClass = fill === 100 && effective === 100 ? ' hpbt-full' : '';
+				var bar = '<div class="hpbt'+fullClass+'" style="--zjmud-hp-fill:'+dirs[2]+';width:'+fill+'%;height:100%">'+
+					'<input class="hpbt" style="width:'+($(window).width()/w-3)+'px;height:100%" type="button" value="' + dirs[0]+ '">'+
+					'</div>';
+				var trackColor = 'var(--zjmud-hp-track,#999)';
+				if (hasEffectiveMax) {
+					bar = '<div style="width:'+effective+'%;background-color:'+trackColor+';height:100%">'+bar+'</div>';
+					trackColor = 'var(--zjmud-hp-empty,#444)';
 				}
-				else if(sss.length==2)
-				{
-					var wii = sss[0]*99/sss[1];
-					if(wii>99) wii = 99;
-					ssss += '<td width="'+wi+'%" style="background-color:#999;height:'+hi+'px">'+
-								'<div class="hpbt" style="background-color:'+dirs[2]+';width:'+wii+'%;height:100%">'+
-									'<input class="hpbt" style="width:'+($(window).width()/w-3)+'px;height:100%" type="button" value="' + dirs[0]+ '">'+
-								'</div>'+
-							'</td>';
-				}
-				else
-				{
-					ssss += '<td width="'+wi+'%" style="background-color:#999">'+
-								'<div class="hpbt" style="background-color:'+dirs[2]+';width:99%;height:'+hi+'px;">'+
-									'<input class="hpbt" style="width:'+($(window).width()/w-3)+'px;height:'+hi+'px;" type="button" value="' + dirs[0]+ '">'+
-								'</div>'+
-							'</td>';
-				}
+				ssss += '<td width="'+wi+'%" style="background-color:'+trackColor+';height:'+hi+'px">'+bar+'</td>';
 			}
 			else
 			{
@@ -547,8 +607,8 @@ function writeToOBJ(str) {
 		var dirs = strs[i].split(':');
 		dirs[0] = ansistr(dirs[0]);
 		objob.append('<div style="color:'+textcol+';margin-top:3px;width:100%" id="obj_'+dirs[1]+'">'
-						+'<div style="width:0%;height:2px;margin-left:2px;background-color:#777" id="hp_'+dirs[1]+'">'
-							+'<div style="width:100%;height:2px;background-color:#a00" id="qi_'+dirs[1]+'"></div></div>'
+						+'<div style="width:0%;height:2px;margin-left:2px;background-color:var(--zjmud-enemy-track,#777)" id="hp_'+dirs[1]+'">'
+							+'<div style="width:100%;height:2px;background-color:var(--zjmud-enemy-fill,#a00)" id="qi_'+dirs[1]+'"></div></div>'
 						+'<button style="color:'+textcol+';width:95%;height:30px" id="'+dirs[1]+'" onclick="cmds(this)">'+ dirs[0]+ '</button>'
 						+'</div>');
 	}
@@ -673,7 +733,7 @@ function setBT(sn)
 {
 	writeToHD('请输入你要对【按钮'+sn+'】的定义：\n[ 按钮名字,要执行的指令 ]\n');
 	mycmdsob.hide();
-	hudongob.append('<textarea style="background-color:rgba(200,200,200,0.1);color:'+textcol+';width:95%;height:22px;font-size:16px;padding:6px" id="chatmsg"></textarea>');
+	hudongob.append('<textarea style="background-color:var(--zjmud-field,rgba(200,200,200,0.1));color:'+textcol+';width:95%;height:22px;font-size:16px;padding:6px" id="chatmsg"></textarea>');
 	if(zjStore.getItem('mybt'+sn))
 		$('textarea#chatmsg').val(zjStore.getItem('mybt'+sn));
 	hudongob.append('<br><button style="color:'+textcol+';width:'+(97/3)+'%;height:'+(scrh/18+5)+'px;" onclick="setBTOK('+sn+')">确定</button>');
@@ -829,7 +889,7 @@ function logincheck(id,pass) {
 		return;
 	}
 
-	mycmdsob.css('background','#333');
+	mycmdsob.addClass('mycmds-logged-in');
 	$('body').css('background-size',$(window).width()+'px '+$(window).height()+'px');
 	ansi_flag = true;
 	hudongob.html('');
@@ -952,27 +1012,23 @@ function filepath(obj)
 	}  
 }  
 
-function fordaymod()
-{
-	$('body').css('background','#eee');
-	$('body').css('color','#666');
-	textcol = '#666';
-	ansi_flag = false;
-	hudongob.css('background','#eee');
-	mycmdsob.css('background','#eee');
-	$('div#map').css('background','#eee');
-};
+function applyTheme() {
+	var isLight = theme === lightTheme;
+	document.documentElement.toggleAttribute('data-zjmud-light', isLight);
+	var themeColor = document.querySelector('meta[name="theme-color"]');
+	if (themeColor) themeColor.content = isLight ? '#fdf6e3' : '#000000';
+}
 
-function fornightmod()
-{
-	$('body').css('background','#000');
-	$('body').css('color','#ddd');
-	textcol = '#ddd';
-	ansi_flag = true;
-	hudongob.css('background','#333');
-	mycmdsob.css('background','#000');
-	$('div#map').css('background','#333');
-};
+function themeButtonLabel() {
+	return theme === lightTheme ? '切换深色' : '切换浅色';
+}
+
+function toggleTheme(button) {
+	theme = theme === lightTheme ? 'dark' : lightTheme;
+	applyTheme();
+	button.value = themeButtonLabel();
+	try { zjStore.setItem('theme', theme); } catch (e) {}
+}
 
 function foransitext()
 {
@@ -1005,16 +1061,12 @@ function room_set()
 	}
 	adjustLayout();
 }
-function toggleChat() {	
-	if (chatob.height() < 100) {
-		chatob.height(140);
-		chat_height = 100;
-		$('input#toggleChatBtn').attr('value', '聊天(宽)');
-	} else {
-		chatob.height('auto');
-		chat_height = 0;
-		$('input#toggleChatBtn').attr('value', '聊天(窄)');
-	}
+function toggleChat() {
+	var compact = !chatob.hasClass('chat-compact');
+	var atBottom = isScrolledToBottom(chatob);
+	chatob.toggleClass('chat-compact', compact).css('height', compact ? '' : '140px');
+	if (atBottom) chatob.scrollTop(chatob.prop('scrollHeight'));
+	$('input#toggleChatBtn').val(compact ? '聊天(窄)' : '聊天(宽)');
 	adjustLayout();
 }
 
@@ -1035,13 +1087,7 @@ function config()
 	} else  {
 		long_value = '场景(关)';
 	}
-	if (chatob.height() < 100) {
-		$('input#toggleChatBtn').attr('value', '聊天(窄)');
-		chat_value = '聊天(窄)';
-	} else {
-		$('input#toggleChatBtn').attr('value', '聊天(宽)');
-		chat_value = '聊天(宽)';
-	}
+	chat_value = chatob.hasClass('chat-compact') ? '聊天(窄)' : '聊天(宽)';
 	
 	hudongob.append('<br>');
 	hudongob.append('<input type="button" style="color:'+textcol+';margin:3px;width:80px;height:35px" id="jinshouzhi" value="金手指" onclick="cmdsa(this)" />');
@@ -1051,6 +1097,7 @@ function config()
 	hudongob.append('<input type="button" style="color:'+textcol+';margin:3px;width:80px;height:35px" id="toggleBtn" value='+long_value+' onclick="room_set()" />');
 	hudongob.append('<input type="button" style="color:'+textcol+';margin:3px;width:80px;height:35px" id="toggleChatBtn" value='+chat_value+' onclick="toggleChat()" />');
 	hudongob.append('<input type="button" style="color:'+textcol+';margin:3px;width:80px;height:35px" id="exit_login" value="退出游戏" onclick="relogin()" />');
+	hudongob.append('<input type="button" style="margin:3px;width:80px;height:35px" id="toggleThemeBtn" value="'+themeButtonLabel()+'" onclick="toggleTheme(this)" />');
 	hudongob.css('height','auto');
 	if(outob.height()>($(window).height()-150-longob.height()))
 		outob.height($(window).height()-150-longob.height());
@@ -1060,7 +1107,7 @@ function writeInput(line) {
 	var ss = line.split("$zj#");
 	ss[0] = ss[0].replace("$br#",'\n');
 	writeToHD(ss[0]);
-	hudongob.append('<textarea style="background-color:rgba(200,200,200,0.1);color:'+textcol+';width:96%;height:22px;font-size:16px;padding:6px" id="chatmsg"></textarea>');
+	hudongob.append('<textarea style="background-color:var(--zjmud-field,rgba(200,200,200,0.1));color:'+textcol+';width:96%;height:22px;font-size:16px;padding:6px" id="chatmsg"></textarea>');
 	/*
 	if(dialog_title=='指令')
 		hudongob.append('<button style="color:'+textcol+';width:'+(96/4)+'%;height:'+(scrh/18+6)+'px;" id="'+ss[1]+'" onclick="cmdsb()">确定</button>');
@@ -1121,7 +1168,7 @@ function writecmd() {
 	dialog_title = "执行指令";
 	writeToHD('请输入指令：');
 
-	hudongob.append('<textarea style="background-color:rgba(200,200,200,0.1);color:'+textcol+';width:96%;height:22px;font-size:16px;padding:6px" id="chatmsg" ></textarea>');
+	hudongob.append('<textarea style="background-color:var(--zjmud-field,rgba(200,200,200,0.1));color:'+textcol+';width:96%;height:22px;font-size:16px;padding:6px" id="chatmsg" ></textarea>');
 	hudongob.append('<button style="color:'+textcol+';width:'+(96/4)+'%;height:'+(scrh/18+6)+'px;" id="chatmsg" onclick="cmdsb()" value="执行指令">执行</button>');
 }
 
@@ -1157,8 +1204,7 @@ function writeServerData(buf) {
 			//默认关闭场景描述
 			longob.height(0);
 			longob.hide();
-			chatob.height(140);
-			chat_height = 100;
+			chatob.addClass('chat-compact').css('height', '');
 			
 			outob.html('');
 			outob.show();

@@ -730,14 +730,23 @@
   window.addEventListener('pointerup', onUp);
   window.addEventListener('pointercancel', onUp);
 
+  const CELL_COLORS = {
+    here: ['var(--zjmud-minimap-current,#448EF3)', '#fff', 'var(--zjmud-minimap-current,#9cf)'],
+    near: ['var(--zjmud-minimap-near,rgba(200,200,200,.18))', 'var(--zjmud-ink,#eee)', 'var(--zjmud-minimap-near-border,#8c8)'],
+    ghost: ['transparent', 'var(--zjmud-minimap-muted,#888)', 'var(--zjmud-minimap-line,#666)'],
+    target: ['var(--zjmud-minimap-target,rgba(255,190,80,.25))', 'var(--zjmud-minimap-warning,#fff)', 'var(--zjmud-minimap-target-border,#fc6)'],
+    seen: ['var(--zjmud-panel,rgba(200,200,200,.1))', 'var(--zjmud-ink,#bbb)', 'var(--zjmud-minimap-line,rgba(150,150,150,.4))'],
+  };
+
   function render() {
     const out = document.getElementById('out') || document.getElementById('mright');
     if (!out) return;
     const r = out.getBoundingClientRect();
     if (!panel) {
-      panel = el('div', 'position:fixed;z-index:900;overflow:hidden;background:rgba(0,0,0,.88);' +
-        'border:1px solid rgba(150,150,150,.5);border-radius:3px;font-size:10px;line-height:1.2;color:#ccc;' +
+      panel = el('div', 'position:fixed;z-index:900;overflow:hidden;background:var(--zjmud-paper,rgba(0,0,0,.88));' +
+        'border:1px solid var(--zjmud-border,rgba(150,150,150,.5));border-radius:3px;font-size:10px;line-height:1.2;color:var(--zjmud-ink,#ccc);' +
         'box-sizing:border-box;touch-action:none;-webkit-user-select:none;user-select:none');
+      panel.dataset.mm = 'panel';
       panel.addEventListener('click', (e) => {
         // 只吞地图区域里紧跟拖动/捏合的那次点击，按钮不受影响
         if (Date.now() - suppressClick < 400 && e.target.closest && e.target.closest('[data-mm=vp]')) { e.stopPropagation(); e.preventDefault(); }
@@ -763,12 +772,12 @@
     const ck = wMode ? 'w:' + wCur : cur ? cur.seg + ':' + k3(cur.x, cur.y, cur.z) : null;
     if (ck !== followKey) { followKey = ck; panX = panY = 0; }
 
-    const head = el('div', 'position:absolute;left:6px;top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#ddd',
+    const head = el('div', 'position:absolute;left:6px;top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--zjmud-ink,#ddd)',
       '小地图 · ' + (roomTitle || '未知'));
     const btns = [];
     const btn = (text, mm, fn, dim) => {
       const b = el('div', 'flex:none;min-width:26px;height:22px;padding:0 3px;box-sizing:border-box;text-align:center;line-height:22px;cursor:pointer;' +
-        'font-size:' + (text.length > 1 ? '11px' : '13px') + ';color:' + (dim ? '#555' : '#aaa'), text);
+        'font-size:' + (text.length > 1 ? '11px' : '13px') + ';color:' + (dim ? 'var(--zjmud-minimap-muted,#555)' : 'var(--zjmud-link,#aaa)'), text);
       b.dataset.mm = mm;
       b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
       btns.push(b);
@@ -784,7 +793,7 @@
     head.style.right = (btns.length * 30 + 6) + 'px';
     panel.append(head, bar);
 
-    const foot = el('div', 'position:absolute;left:6px;right:6px;bottom:5px;color:#888;white-space:nowrap;overflow:hidden;text-overflow:ellipsis');
+    const foot = el('div', 'position:absolute;left:6px;right:6px;bottom:5px;color:var(--zjmud-minimap-muted,#888);white-space:nowrap;overflow:hidden;text-overflow:ellipsis');
     if (wMode && !wCur) {
       foot.textContent = '百科里没认出你在哪个房间（同名的房间太多），走一步再看。';
       panel.append(foot);
@@ -816,7 +825,7 @@
 
     const line = (x1, y1, x2, y2, dim) => {
       const len = Math.hypot(x2 - x1, y2 - y1), ang = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
-      const l = el('div', 'position:absolute;height:1px;transform-origin:0 0;pointer-events:none;background:' + (dim ? 'rgba(150,150,150,.35)' : 'rgba(150,150,150,.8)'));
+      const l = el('div', 'position:absolute;height:1px;transform-origin:0 0;pointer-events:none;background:' + (dim ? 'var(--zjmud-minimap-line-dim,rgba(150,150,150,.35))' : 'var(--zjmud-minimap-line,rgba(150,150,150,.8))'));
       l.style.left = x1 + 'px'; l.style.top = y1 + 'px'; l.style.width = len + 'px'; l.style.transform = 'rotate(' + ang + 'deg)';
       layer.append(l);
     };
@@ -837,13 +846,10 @@
     }
 
     const box = (dx, dy, text, kind, dir, badge, far) => {
+      const [background, color, border] = CELL_COLORS[kind];
       const b = el('div', 'position:absolute;box-sizing:border-box;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;' +
         'text-align:center;border-radius:' + (cw < 18 ? 2 : 3) + 'px;padding:0 1px;cursor:' + (dir || far ? 'pointer' : 'default') + ';' +
-        (kind === 'here' ? 'background:#448EF3;color:#fff;border:1px solid #9cf;' :
-         kind === 'near' ? 'background:rgba(200,200,200,.18);color:#eee;border:1px solid #8c8;' :
-         kind === 'ghost' ? 'background:transparent;color:#888;border:1px dashed #666;' :
-         kind === 'target' ? 'background:rgba(255,190,80,.25);color:#fff;border:1px solid #fc6;' :
-         'background:rgba(200,200,200,.1);color:#bbb;border:1px solid rgba(150,150,150,.4);'), fs ? text : '');
+        'background:' + background + ';color:' + color + ';border:1px ' + (kind === 'ghost' ? 'dashed ' : 'solid ') + border + ';', fs ? text : '');
       b.style.left = (sx(dx) - cw / 2) + 'px'; b.style.top = (sy(dy) - ch / 2) + 'px';
       b.style.width = cw + 'px'; b.style.height = ch + 'px';
       b.style.fontSize = (fs || 8) + 'px'; b.style.lineHeight = Math.max(0, ch - 2) + 'px';
@@ -853,7 +859,7 @@
       else if (far) b.addEventListener('click', (e) => { e.stopPropagation(); if (typeof far === 'string') wWalk(far); else startRoute(far); });
       layer.append(b);
       if (badge && cw >= 22) {
-        const s = el('div', 'position:absolute;font-size:9px;line-height:9px;color:#fc6;pointer-events:none', badge);
+        const s = el('div', 'position:absolute;font-size:9px;line-height:9px;color:var(--zjmud-minimap-warning,#fc6);pointer-events:none', badge);
         s.style.left = (sx(dx) + cw / 2 - 9) + 'px'; s.style.top = (sy(dy) - ch / 2 + 1) + 'px';
         layer.append(s);
       }
@@ -890,21 +896,21 @@
     const extra = Object.keys(here.e).filter((d) => (D[d] && D[d][2] !== 0) || MOVES.includes(d));
     if (route) {
       foot.textContent = '';
-      foot.style.color = '#fc6';
+      foot.style.color = 'var(--zjmud-minimap-warning,#fc6)';
       foot.append('正在走向「' + route.title + '」，还有 ' + route.path.length + ' 步　');
-      const st = el('span', 'display:inline-block;color:#9cf;cursor:pointer;padding:0 6px', '停止');
+      const st = el('span', 'display:inline-block;color:var(--zjmud-link,#9cf);cursor:pointer;padding:0 6px', '停止');
       st.dataset.mm = 'stop';
       st.addEventListener('click', (e) => { e.stopPropagation(); stopRoute('已停止。'); });
       foot.append(st);
     } else if (flashMsg && Date.now() - flashAt < 6000) {
       foot.textContent = flashMsg;
-      foot.style.color = '#fc6';
+      foot.style.color = 'var(--zjmud-minimap-warning,#fc6)';
       const left = 6100 - (Date.now() - flashAt);
       setTimeout(() => { if (panel && !route && Date.now() - flashAt >= 6000) render(); }, left);
     } else if (extra.length) {
       foot.textContent = '';
       for (const d of extra) {
-        const a = el('span', 'display:inline-block;margin-right:8px;color:#9cf;cursor:pointer',
+        const a = el('span', 'display:inline-block;margin-right:8px;color:var(--zjmud-link,#9cf);cursor:pointer',
           (D[d] ? (D[d][2] > 0 ? '↑' : '↓') : '») ') + (plain(here.e[d]) || d));
         a.addEventListener('click', (e) => { e.stopPropagation(); go(d); });
         foot.append(a);
@@ -933,14 +939,14 @@
     box(0, 0, here.s, 'here', null, '');
     if (queue) {
       foot.textContent = '';
-      foot.style.color = '#fc6';
+      foot.style.color = 'var(--zjmud-minimap-warning,#fc6)';
       foot.append('按百科路线走，还剩 ' + queue.cmds.length + ' 条指令　');
-      const st = el('span', 'display:inline-block;color:#9cf;cursor:pointer;padding:0 6px', '停止');
+      const st = el('span', 'display:inline-block;color:var(--zjmud-link,#9cf);cursor:pointer;padding:0 6px', '停止');
       st.dataset.mm = 'stop';
       st.addEventListener('click', (e) => { e.stopPropagation(); stopQueue('已停止。'); render(); });
       foot.append(st);
     } else if (flashMsg && Date.now() - flashAt < 6000) {
-      foot.textContent = flashMsg; foot.style.color = '#fc6';
+      foot.textContent = flashMsg; foot.style.color = 'var(--zjmud-minimap-warning,#fc6)';
       setTimeout(() => { if (panel && Date.now() - flashAt >= 6000) render(); }, 6100 - (Date.now() - flashAt));
     } else foot.textContent = '百科图：实线框是去过的，虚线框没去过。点哪里就走过去，远的先 fly。';
   }
@@ -1034,7 +1040,7 @@
     b.type = 'button'; b.textContent = '查百科';
     b.dataset.mm = 'wikibtn';
     b.style.cssText = like.style.cssText;
-    b.style.color = '#9cf';
+    b.style.color = 'var(--zjmud-link,#9cf)';
     b.addEventListener('click', () => { try { $('#hudong').dialog('close'); } catch (e) { /* ignore */ } openWiki(name); });
     hd.appendChild(b);
   }
