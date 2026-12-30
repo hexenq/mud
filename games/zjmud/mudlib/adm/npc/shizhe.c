@@ -299,7 +299,7 @@ string ask_lilian()
 
 	ob->set("lilian/start",time());
 
-	return "别忘了在六个时辰内找我结束历练。\n";
+	return "别忘了在一个月内找我结束历练。\n";
 }
 
 string ask_jieshu()
@@ -318,7 +318,7 @@ string ask_jieshu()
 
 	tell_object(ob,HIC"你的累计历练时间是"+CHINESE_D->chinese_time(time3)+"。"NOR"\n");
 
-	if (time3>43200) time3=43200;
+	if (time3>2592000) time3=2592000;
 
 	tell_object(ob,HIC"你的有效历练时间是"+CHINESE_D->chinese_time(time3)+"。"NOR"\n");
 	message_vision(HIY"$N结束了$n的本次历练！"NOR"\n",me,ob);
@@ -360,16 +360,18 @@ string ask_baotu()
 	if (me->query("zjvip/times") < 10*24*3600) return "对不起，会员时长已不足10天，不能领取藏波图！\n";
 	last = me->query("zjvip/last_baotu");
 	now = time();
-	t1 = localtime(now);
-	t2 = localtime(last);
-	nowfix = now+(6-t1[6])*86400;
-	lastfix = last+(6-t2[6])*86400;
-	if(last&&(localtime(nowfix)[7]==localtime(lastfix)[7]))
-		return "一周内只能领一次！\n";
+	// t1 = localtime(now);
+	// t2 = localtime(last);
+	// nowfix = now+(6-t1[6])*86400;
+	// lastfix = last+(6-t2[6])*86400;
+	// if(last&&(localtime(nowfix)[7]==localtime(lastfix)[7]))
+	// 	return "一周内只能领一次！\n";
+	if(last&&(localtime(now)[7]==localtime(last)[7]))
+		return "一天内只能领一次！\n";
 	if ((me->query_encumbrance()*100 / me->query_max_encumbrance())>90)
 		return "你身上的东西太多了！\n";
 	if ( (time()-me->query("birthday")) < 7*86400 )
-		return "你还是等下周再来领取藏宝图吧！\n";
+		return "你还是等明天再来领取藏宝图吧！\n";
 
 	tu = new("/d/fuben/obj/heifeng1");
 	tu->move(me);
